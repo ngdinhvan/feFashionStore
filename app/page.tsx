@@ -1,7 +1,9 @@
 'use client';
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 
 interface Product {
   id: number;
@@ -129,7 +131,31 @@ const products: Product[] = [
 ];
 
 export default function Home() {
+  const router = useRouter();
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+
+  useEffect(() => {
+    const updateAuthState = () => {
+      const token = typeof window !== "undefined" ? localStorage.getItem("authToken") : null;
+      setIsAuthenticated(!!token);
+    };
+
+    updateAuthState();
+
+    window.addEventListener("storage", updateAuthState);
+    return () => {
+      window.removeEventListener("storage", updateAuthState);
+    };
+  }, []);
+
+  const handleLogout = () => {
+    localStorage.removeItem("authToken");
+    localStorage.removeItem("authUser");
+    localStorage.removeItem("authMessage");
+    setIsAuthenticated(false);
+    router.refresh();
+  };
 
   const filteredProducts = selectedCategory
     ? products.filter((p) => p.category === selectedCategory)
@@ -174,7 +200,29 @@ export default function Home() {
                   0
                 </span>
               </button>
-              <button className="text-gray-700 hover:text-red-600">Đăng nhập</button>
+              {isAuthenticated ? (
+                <button
+                  onClick={handleLogout}
+                  className="px-4 py-2 rounded-full border border-gray-200 text-gray-700 hover:bg-gray-100 font-medium transition"
+                >
+                  Đăng xuất
+                </button>
+              ) : (
+                <>
+                  <Link
+                    href="/login"
+                    className="text-gray-700 hover:text-red-600 font-medium"
+                  >
+                    Đăng nhập
+                  </Link>
+                  <Link
+                    href="/register"
+                    className="px-4 py-2 rounded-full border border-red-200 text-red-600 hover:bg-red-50 font-medium transition"
+                  >
+                    Đăng ký
+                  </Link>
+                </>
+              )}
             </div>
           </div>
         </div>
