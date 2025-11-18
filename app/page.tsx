@@ -1,139 +1,54 @@
 'use client';
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
-interface Product {
-  id: number;
-  name: string;
-  price: number;
-  originalPrice?: number;
-  image: string;
-  category: string;
-  badge?: string;
+interface ApiProduct {
+  ma_SanPham: string;
+  ten_SanPham: string;
+  ma_DanhMuc: string;
+  mo_Ta: string;
+  gia: number;
+  gia_Giam: number | null;
+  so_Luong: number;
+  mau_Sac: string;
+  kich_Thuoc: string;
+  trang_Thai: boolean;
+  danhMuc?: {
+    ma_DanhMuc: string;
+    ten_DanhMuc: string;
+    ma_DanhMucCha: string | null;
+    trang_Thai: boolean;
+  };
+  hinhAnhSanPhams?: { duongDan: string }[];
 }
 
-interface Category {
-  id: number;
-  name: string;
-  icon: string;
-  slug: string;
+interface ApiCategory {
+  ma_DanhMuc: string;
+  ten_DanhMuc: string;
+  ma_DanhMucCha: string | null;
+  ten_DanhMucCha: string | null;
+  trang_Thai: boolean;
 }
 
-const categories: Category[] = [
-  { id: 1, name: "Áo Nam", icon: "👔", slug: "ao-nam" },
-  { id: 2, name: "Áo Nữ", icon: "👗", slug: "ao-nu" },
-  { id: 3, name: "Quần Nam", icon: "👖", slug: "quan-nam" },
-  { id: 4, name: "Quần Nữ", icon: "🩱", slug: "quan-nu" },
-  { id: 5, name: "Đầm/Váy", icon: "👚", slug: "dam-vay" },
-  { id: 6, name: "Áo Khoác", icon: "🧥", slug: "ao-khoac" },
-  { id: 7, name: "Phụ Kiện", icon: "🧢", slug: "phu-kien" },
-  { id: 8, name: "Giày Dép", icon: "👟", slug: "giay-dep" },
-];
-
-const products: Product[] = [
-  {
-    id: 1,
-    name: "Áo Sơ Mi Nam Cổ Điển",
-    price: 299000,
-    originalPrice: 399000,
-    image: "https://via.placeholder.com/300x400/4A5568/FFFFFF?text=Ao+So+Mi+Nam",
-    category: "Áo Nam",
-    badge: "Hot",
-  },
-  {
-    id: 2,
-    name: "Áo Thun Nữ Basic",
-    price: 199000,
-    image: "https://via.placeholder.com/300x400/ED8936/FFFFFF?text=Ao+Thun+Nu",
-    category: "Áo Nữ",
-  },
-  {
-    id: 3,
-    name: "Quần Jeans Nam Slim",
-    price: 599000,
-    originalPrice: 799000,
-    image: "https://via.placeholder.com/300x400/2D3748/FFFFFF?text=Quan+Jeans",
-    category: "Quần Nam",
-    badge: "Sale",
-  },
-  {
-    id: 4,
-    name: "Đầm Maxi Cổ Điển",
-    price: 499000,
-    image: "https://via.placeholder.com/300x400/E53E3E/FFFFFF?text=Dam+Maxi",
-    category: "Đầm/Váy",
-  },
-  {
-    id: 5,
-    name: "Áo Khoác Hoodie",
-    price: 449000,
-    originalPrice: 599000,
-    image: "https://via.placeholder.com/300x400/805AD5/FFFFFF?text=Hoodie",
-    category: "Áo Khoác",
-    badge: "New",
-  },
-  {
-    id: 6,
-    name: "Quần Short Nữ",
-    price: 249000,
-    image: "https://via.placeholder.com/300x400/F6AD55/FFFFFF?text=Short+Nu",
-    category: "Quần Nữ",
-  },
-  {
-    id: 7,
-    name: "Áo Polo Nam",
-    price: 349000,
-    image: "https://via.placeholder.com/300x400/38B2AC/FFFFFF?text=Polo+Nam",
-    category: "Áo Nam",
-  },
-  {
-    id: 8,
-    name: "Chân Váy Xếp Ly",
-    price: 279000,
-    image: "https://via.placeholder.com/300x400/FC8181/FFFFFF?text=Chan+Vay",
-    category: "Đầm/Váy",
-  },
-  {
-    id: 9,
-    name: "Áo Cardigan Nữ",
-    price: 399000,
-    originalPrice: 549000,
-    image: "https://via.placeholder.com/300x400/9F7AEA/FFFFFF?text=Cardigan",
-    category: "Áo Khoác",
-    badge: "Sale",
-  },
-  {
-    id: 10,
-    name: "Quần Tây Nam",
-    price: 459000,
-    image: "https://via.placeholder.com/300x400/4FD1C7/FFFFFF?text=Quan+Tay",
-    category: "Quần Nam",
-  },
-  {
-    id: 11,
-    name: "Áo Blazer Nữ",
-    price: 699000,
-    originalPrice: 899000,
-    image: "https://via.placeholder.com/300x400/F56565/FFFFFF?text=Blazer",
-    category: "Áo Khoác",
-    badge: "Hot",
-  },
-  {
-    id: 12,
-    name: "Áo Phông Unisex",
-    price: 179000,
-    image: "https://via.placeholder.com/300x400/48BB78/FFFFFF?text=Phong+Unisex",
-    category: "Áo Nam",
-  },
-];
+interface CategoryGroup {
+  parent: ApiCategory;
+  children: ApiCategory[];
+}
 
 export default function Home() {
   const router = useRouter();
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [categoryGroups, setCategoryGroups] = useState<CategoryGroup[]>([]);
+  const [expandedParent, setExpandedParent] = useState<string | null>(null);
+  const [isLoadingCategories, setIsLoadingCategories] = useState(true);
+  const [categoryError, setCategoryError] = useState("");
+  const [products, setProducts] = useState<ApiProduct[]>([]);
+  const [isLoadingProducts, setIsLoadingProducts] = useState(true);
+  const [productError, setProductError] = useState("");
 
   useEffect(() => {
     const updateAuthState = () => {
@@ -143,9 +58,14 @@ export default function Home() {
 
     updateAuthState();
 
-    window.addEventListener("storage", updateAuthState);
+    const handleStorage = () => updateAuthState();
+    if (typeof window !== "undefined") {
+      window.addEventListener("storage", handleStorage);
+    }
     return () => {
-      window.removeEventListener("storage", updateAuthState);
+      if (typeof window !== "undefined") {
+        window.removeEventListener("storage", handleStorage);
+      }
     };
   }, []);
 
@@ -157,9 +77,74 @@ export default function Home() {
     router.refresh();
   };
 
-  const filteredProducts = selectedCategory
-    ? products.filter((p) => p.category === selectedCategory)
-    : products;
+  useEffect(() => {
+    const fetchCategories = async () => {
+      setIsLoadingCategories(true);
+      setCategoryError("");
+      try {
+        const response = await fetch("https://localhost:7064/api/DanhMuc");
+        const data = await response.json();
+
+        if (!response.ok || data?.success === false) {
+          throw new Error(data?.message || "Không thể tải danh mục.");
+        }
+
+        const rawCategories: ApiCategory[] = data?.data ?? [];
+        const parents = rawCategories.filter(
+          (cat) => !cat.ma_DanhMucCha && cat.trang_Thai
+        );
+
+        const grouped: CategoryGroup[] = parents.map((parent) => ({
+          parent,
+          children: rawCategories.filter(
+            (cat) => cat.ma_DanhMucCha === parent.ma_DanhMuc && cat.trang_Thai
+          ),
+        }));
+
+        setCategoryGroups(grouped);
+      } catch (error) {
+        setCategoryError(
+          error instanceof Error ? error.message : "Đã xảy ra lỗi."
+        );
+      } finally {
+        setIsLoadingCategories(false);
+      }
+    };
+
+    fetchCategories();
+  }, []);
+
+  useEffect(() => {
+    const fetchProducts = async () => {
+      setIsLoadingProducts(true);
+      setProductError("");
+      try {
+        const response = await fetch("https://localhost:7064/api/SanPham");
+        const data = await response.json();
+
+        if (!response.ok || data?.success === false) {
+          throw new Error(data?.message || "Không thể tải sản phẩm.");
+        }
+
+        setProducts((data?.data as ApiProduct[]) ?? []);
+      } catch (error) {
+        setProductError(
+          error instanceof Error ? error.message : "Đã xảy ra lỗi khi tải sản phẩm."
+        );
+      } finally {
+        setIsLoadingProducts(false);
+      }
+    };
+
+    fetchProducts();
+  }, []);
+
+  const filteredProducts = useMemo(() => {
+    if (!selectedCategory) return products;
+    return products.filter(
+      (product) => product.danhMuc?.ten_DanhMuc === selectedCategory
+    );
+  }, [products, selectedCategory]);
 
   const formatPrice = (price: number) => {
     return new Intl.NumberFormat("vi-VN", {
@@ -244,24 +229,77 @@ export default function Home() {
       {/* Categories */}
       <section className="container mx-auto px-4 py-8">
         <h2 className="text-2xl font-bold mb-6 text-gray-800">Danh Mục Sản Phẩm</h2>
-        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-4">
-          {categories.map((category) => (
-            <button
-              key={category.id}
-              onClick={() => setSelectedCategory(
-                selectedCategory === category.name ? null : category.name
-              )}
-              className={`flex flex-col items-center justify-center p-4 rounded-lg transition-all ${
-                selectedCategory === category.name
-                  ? "bg-red-600 text-white shadow-lg scale-105"
-                  : "bg-white hover:bg-gray-100 shadow-sm"
-              }`}
-            >
-              <span className="text-4xl mb-2">{category.icon}</span>
-              <span className="text-sm font-medium text-center">{category.name}</span>
-            </button>
-          ))}
-        </div>
+
+        {isLoadingCategories ? (
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            {Array.from({ length: 4 }).map((_, index) => (
+              <div
+                key={index}
+                className="h-24 bg-white rounded-lg shadow-sm animate-pulse"
+              />
+            ))}
+          </div>
+        ) : categoryError ? (
+          <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg">
+            {categoryError}
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {categoryGroups.map(({ parent, children }) => {
+              const isExpanded = expandedParent === parent.ma_DanhMuc;
+              const hasChildren = children.length > 0;
+
+              return (
+                <div key={parent.ma_DanhMuc} className="bg-white rounded-lg shadow-sm">
+                  <button
+                    onClick={() =>
+                      hasChildren
+                        ? setExpandedParent((prev) =>
+                            prev === parent.ma_DanhMuc ? null : parent.ma_DanhMuc
+                          )
+                        : setSelectedCategory((prev) =>
+                            prev === parent.ten_DanhMuc ? null : parent.ten_DanhMuc
+                          )
+                    }
+                    className="w-full flex items-center justify-between px-4 py-3 text-left"
+                  >
+                    <div>
+                      <p className="font-semibold text-gray-800">{parent.ten_DanhMuc}</p>
+                      {parent.ten_DanhMucCha && (
+                        <p className="text-sm text-gray-500">{parent.ten_DanhMucCha}</p>
+                      )}
+                    </div>
+                    <span className="text-gray-500">
+                      {hasChildren ? (isExpanded ? "▲" : "▼") : "•"}
+                    </span>
+                  </button>
+
+                  {hasChildren && isExpanded && (
+                    <div className="px-4 pb-4 flex flex-wrap gap-2">
+                      {children.map((child) => (
+                        <button
+                          key={child.ma_DanhMuc}
+                          onClick={() =>
+                            setSelectedCategory((prev) =>
+                              prev === child.ten_DanhMuc ? null : child.ten_DanhMuc
+                            )
+                          }
+                          className={`px-3 py-1 rounded-full text-sm border transition ${
+                            selectedCategory === child.ten_DanhMuc
+                              ? "bg-red-600 border-red-600 text-white"
+                              : "border-gray-200 text-gray-700 hover:bg-gray-100"
+                          }`}
+                        >
+                          {child.ten_DanhMuc}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       {/* Products */}
@@ -280,55 +318,89 @@ export default function Home() {
           )}
         </div>
 
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
-          {filteredProducts.map((product) => (
-            <div
-              key={product.id}
-              className="bg-white rounded-lg overflow-hidden shadow-md hover:shadow-xl transition-shadow cursor-pointer group"
-            >
-              <div className="relative overflow-hidden">
-                <Image
-                  src={product.image}
-                  alt={product.name}
-                  width={300}
-                  height={400}
-                  className="w-full h-64 object-cover group-hover:scale-110 transition-transform duration-300"
-                />
-                {product.badge && (
-                  <span className="absolute top-2 left-2 bg-red-600 text-white px-2 py-1 rounded text-xs font-semibold">
-                    {product.badge}
-                  </span>
-                )}
-                <button className="absolute top-2 right-2 bg-white rounded-full p-2 opacity-0 group-hover:opacity-100 transition-opacity hover:bg-red-50">
-                  ❤️
-                </button>
-              </div>
-              <div className="p-4">
-                <h3 className="font-semibold text-gray-800 mb-2 line-clamp-2 h-12">
-                  {product.name}
-                </h3>
-                <div className="flex items-center space-x-2 mb-2">
-                  <span className="text-red-600 font-bold text-lg">
-                    {formatPrice(product.price)}
-                  </span>
-                  {product.originalPrice && (
-                    <span className="text-gray-400 line-through text-sm">
-                      {formatPrice(product.originalPrice)}
-                    </span>
-                  )}
-                </div>
-                {product.originalPrice && (
-                  <span className="text-green-600 text-sm font-medium">
-                    Giảm {Math.round((1 - product.price / product.originalPrice) * 100)}%
-                  </span>
-                )}
-                <button className="w-full mt-3 bg-red-600 text-white py-2 rounded hover:bg-red-700 transition">
-                  Thêm vào giỏ
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
+        {productError && (
+          <div className="mb-6 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg">
+            {productError}
+          </div>
+        )}
+
+        {isLoadingProducts ? (
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+            {Array.from({ length: 8 }).map((_, index) => (
+              <div key={index} className="bg-white rounded-lg shadow-md animate-pulse h-80" />
+            ))}
+          </div>
+        ) : filteredProducts.length === 0 ? (
+          <div className="bg-white border border-dashed border-gray-200 rounded-lg p-10 text-center text-gray-500">
+            Không có sản phẩm nào cho danh mục này.
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+            {filteredProducts.map((product) => {
+              const displayPrice = product.gia_Giam ?? product.gia;
+              const originalPrice = product.gia_Giam ? product.gia : null;
+              const discount =
+                originalPrice && displayPrice
+                  ? Math.round((1 - displayPrice / originalPrice) * 100)
+                  : null;
+              const imageSrc =
+                product.hinhAnhSanPhams && product.hinhAnhSanPhams.length > 0
+                  ? product.hinhAnhSanPhams[0].duongDan 
+                  : `https://placehold.co/600x800/EEE/31343C?text=${encodeURIComponent(product.ten_SanPham)}`;
+
+              return (
+                <Link
+                  key={product.ma_SanPham}
+                  href={`/productdetail/${product.ma_SanPham}`}
+                  className="bg-white rounded-lg overflow-hidden shadow-md hover:shadow-xl transition-shadow group"
+                >
+                  <div className="relative overflow-hidden">
+                    <Image
+                      src={imageSrc}
+                      alt={product.ten_SanPham}
+                      width={300}
+                      height={400}
+                      className="w-full h-64 object-cover group-hover:scale-110 transition-transform duration-300"
+                    />
+                    {discount && (
+                      <span className="absolute top-2 left-2 bg-red-600 text-white px-2 py-1 rounded text-xs font-semibold">
+                        -{discount}%
+                      </span>
+                    )}
+                    <button className="absolute top-2 right-2 bg-white rounded-full p-2 opacity-0 group-hover:opacity-100 transition-opacity hover:bg-red-50">
+                      ❤️
+                    </button>
+                  </div>
+                  <div className="p-4 space-y-2">
+                    <div className="flex items-center justify-between text-xs text-gray-500">
+                      <span>{product.danhMuc?.ten_DanhMuc ?? 'Danh mục'}</span>
+                      <span>{product.kich_Thuoc}</span>
+                    </div>
+                    <h3 className="font-semibold text-gray-800 line-clamp-2 min-h-[3rem]">
+                      {product.ten_SanPham}
+                    </h3>
+                    <p className="text-sm text-gray-500 line-clamp-2 min-h-[2.5rem]">
+                      {product.mo_Ta}
+                    </p>
+                    <div className="flex items-center space-x-2">
+                      <span className="text-red-600 font-bold text-lg">
+                        {formatPrice(displayPrice)}
+                      </span>
+                      {originalPrice && (
+                        <span className="text-gray-400 line-through text-sm">
+                          {formatPrice(originalPrice)}
+                        </span>
+                      )}
+                    </div>
+                    <div className="w-full mt-2 bg-red-50 text-red-600 py-2 rounded text-center font-semibold">
+                      Xem chi tiết
+                    </div>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       {/* Footer */}
