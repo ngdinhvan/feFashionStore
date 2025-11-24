@@ -7,6 +7,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useCart } from '@/hooks/useCart';
 
 interface BienThe {
+  id?: number;
   ma_BienThe?: number;
   mau_Sac: string;
   kich_Thuoc: string;
@@ -63,15 +64,36 @@ export default function ProductDetailPage() {
         }
 
         const productData = data?.data || data;
-        setProduct(productData);
+        const normalizedProduct: ProductDetail = {
+          ...productData,
+          bienThes: (productData?.bienThes || []).map((variant: any) => {
+            const rawVariantId =
+              variant.ma_BienThe ??
+              variant.maBienThe ??
+              variant.ma_bien_the ??
+              variant.id ??
+              null;
+            const parsedVariantId =
+              rawVariantId !== null && rawVariantId !== undefined && !Number.isNaN(Number(rawVariantId))
+                ? Number(rawVariantId)
+                : undefined;
+
+            return {
+              ...variant,
+              ma_BienThe: parsedVariantId,
+            };
+          }),
+        };
+
+        setProduct(normalizedProduct);
         
-        if (productData?.hinhAnhs?.length) {
-          setSelectedImage(productData.hinhAnhs[0].duongDan);
+        if (normalizedProduct?.hinhAnhs?.length) {
+          setSelectedImage(normalizedProduct.hinhAnhs[0].duongDan);
         }
         
         // Set default selected color and size from first variant
-        if (productData?.bienThes?.length > 0) {
-          const firstVariant = productData.bienThes[0];
+        if (normalizedProduct?.bienThes?.length > 0) {
+          const firstVariant = normalizedProduct.bienThes[0];
           setSelectedColor(firstVariant.mau_Sac);
           setSelectedSize(firstVariant.kich_Thuoc);
         }
@@ -137,19 +159,22 @@ export default function ProductDetailPage() {
     }
   };
 
-  // Get ma_BienThe - if not in variant, use index + 1 as fallback
-  const getMaBienThe = (variant: BienThe | null, index: number): number | null => {
+  // Get ma_BienThe from variant
+  const getMaBienThe = (variant: BienThe | null): number | null => {
     if (!variant) return null;
-    if (variant.ma_BienThe !== undefined) return variant.ma_BienThe;
-    // Fallback: use index + 1 if ma_BienThe is not provided
-    // This assumes variants are returned in order with sequential IDs
-    if (product?.bienThes) {
-      const variantIndex = product.bienThes.findIndex(
-        (v) => v.mau_Sac === variant.mau_Sac && v.kich_Thuoc === variant.kich_Thuoc
-      );
-      return variantIndex >= 0 ? variantIndex + 1 : null;
+    const directId = variant.ma_BienThe ?? variant.id;
+    if (directId !== undefined && directId !== null) {
+      return directId;
     }
-    return index + 1;
+
+    if (!product?.bienThes || !selectedColor || !selectedSize) {
+      return null;
+    }
+
+    const fallbackIndex = product.bienThes.findIndex(
+      (v) => v.mau_Sac === selectedColor && v.kich_Thuoc === selectedSize
+    );
+    return fallbackIndex >= 0 ? fallbackIndex + 1 : null;
   };
 
   const handleAddToCart = async () => {
@@ -176,10 +201,7 @@ export default function ProductDetailPage() {
     setCartMessage(null);
 
     try {
-      const variantIndex = product.bienThes.findIndex(
-        (v) => v.mau_Sac === selectedColor && v.kich_Thuoc === selectedSize
-      );
-      const maBienThe = getMaBienThe(selectedVariant, variantIndex);
+      const maBienThe = getMaBienThe(selectedVariant);
 
       if (!maBienThe) {
         throw new Error('Không tìm thấy mã biến thể');

@@ -12,6 +12,10 @@ export default function CartPage() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [updatingItems, setUpdatingItems] = useState<Set<string>>(new Set());
   const [updateError, setUpdateError] = useState<string | null>(null);
+  const [voucherCode, setVoucherCode] = useState('');
+  const [isProcessingPayment, setIsProcessingPayment] = useState(false);
+  const [isProcessingCOD, setIsProcessingCOD] = useState(false);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
 
   useEffect(() => {
     const updateAuthState = () => {
@@ -32,7 +36,6 @@ export default function CartPage() {
     }).format(price);
   };
 
-  // Get customer ID from localStorage
   const getCustomerId = (): number | null => {
     if (typeof window === 'undefined') return null;
     try {
@@ -45,7 +48,6 @@ export default function CartPage() {
     }
   };
 
-  // Update quantity for a cart item
   const handleUpdateQuantity = async (
     maSanPham: string,
     maBienThe: number,
@@ -60,6 +62,7 @@ export default function CartPage() {
     const customerId = getCustomerId();
     if (!customerId) {
       setUpdateError('Vui lòng đăng nhập');
+      router.push('/login');
       return;
     }
 
@@ -69,7 +72,6 @@ export default function CartPage() {
 
     try {
       const url = `https://localhost:7064/api/GioHang/${customerId}/update?maSanPham=${maSanPham}&soLuong=${newQuantity}&maBienThe=${maBienThe}`;
-      
       const response = await fetch(url, {
         method: 'PUT',
         headers: {
@@ -78,15 +80,11 @@ export default function CartPage() {
       });
 
       const data = await response.json();
-
       if (!response.ok || data?.success === false) {
         throw new Error(data?.message || 'Không thể cập nhật số lượng');
       }
 
-      // Refresh cart after successful update
       refreshCart();
-      
-      // Dispatch event to notify other components
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new Event('cartUpdated'));
       }
@@ -95,10 +93,113 @@ export default function CartPage() {
       setTimeout(() => setUpdateError(null), 3000);
     } finally {
       setUpdatingItems((prev) => {
-        const newSet = new Set(prev);
-        newSet.delete(itemKey);
-        return newSet;
+        const next = new Set(prev);
+        next.delete(itemKey);
+        return next;
       });
+    }
+  };
+
+  const handleCheckout = async () => {
+    if (!cartData || !cartData.sanPhams || cartData.sanPhams.length === 0) {
+      setPaymentError('Giỏ hàng của bạn đang trống');
+      return;
+    }
+
+    const customerId = getCustomerId();
+    if (!customerId) {
+      setPaymentError('Vui lòng đăng nhập để thanh toán');
+      router.push('/login');
+      return;
+    }
+
+    setIsProcessingPayment(true);
+    setPaymentError(null);
+
+    try {
+      const response = await fetch('https://localhost:7064/api/ThanhToan/thanh-toan-vnpay', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          maKhachHang: customerId,
+          maVoucher: voucherCode.trim() || null,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok || data?.success === false) {
+        throw new Error(data?.message || 'Không thể tạo yêu cầu thanh toán');
+      }
+
+      const paymentUrl = data?.data?.paymentUrl;
+      if (!paymentUrl) {
+        throw new Error('Không nhận được liên kết thanh toán từ VNPAY');
+      }
+
+      window.location.href = paymentUrl;
+    } catch (err) {
+      setPaymentError(err instanceof Error ? err.message : 'Đã xảy ra lỗi khi thanh toán');
+      setTimeout(() => setPaymentError(null), 5000);
+    } finally {
+      setIsProcessingPayment(false);
+    }
+  };
+
+  const handleCheckoutCOD = async () => {
+    if (!cartData || !cartData.sanPhams || cartData.sanPhams.length === 0) {
+      setPaymentError('Giỏ hàng của bạn đang trống');
+      return;
+    }
+
+    const customerId = getCustomerId();
+    if (!customerId) {
+      setPaymentError('Vui lòng đăng nhập để thanh toán');
+      router.push('/login');
+      return;
+    }
+
+    setIsProcessingCOD(true);
+    setPaymentError(null);
+
+    try {
+      const response = await fetch('https://localhost:7064/api/ThanhToan/thanh-toan-cod', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          maKhachHang: customerId,
+          maVoucher: voucherCode.trim() || null,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok || data?.success === false) {
+        throw new Error(data?.message || 'Không thể đặt hàng COD');
+      }
+
+      const orderCode = data?.data?.maDonHang;
+      const totalAmount = data?.data?.tongThanhToan;
+
+      setVoucherCode('');
+      refreshCart();
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('cartUpdated'));
+      }
+
+      const params = new URLSearchParams();
+      if (orderCode) params.set('maDonHang', orderCode);
+      if (typeof totalAmount === 'number') params.set('tongThanhToan', totalAmount.toString());
+      params.set('paymentMethod', 'COD');
+      router.push(`/order-success?${params.toString()}`);
+    } catch (err) {
+      setPaymentError(err instanceof Error ? err.message : 'Đã xảy ra lỗi khi đặt hàng COD');
+    } finally {
+      setIsProcessingCOD(false);
     }
   };
 
@@ -308,6 +409,32 @@ export default function CartPage() {
             <div className="bg-white rounded-lg shadow-sm p-6 sticky top-24">
               <h2 className="text-xl font-bold text-gray-800 mb-4">Tóm tắt đơn hàng</h2>
               
+              <div className="mb-6">
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Mã voucher (nếu có)
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={voucherCode}
+                    onChange={(e) => setVoucherCode(e.target.value)}
+                    placeholder="Nhập mã voucher"
+                    className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500"
+                  />
+                  {voucherCode && (
+                    <button
+                      onClick={() => setVoucherCode('')}
+                      className="px-3 py-2 text-sm border border-gray-300 rounded-lg text-gray-600 hover:bg-gray-50 transition"
+                    >
+                      Xóa
+                    </button>
+                  )}
+                </div>
+                <p className="text-xs text-gray-500 mt-1">
+                  Để trống nếu bạn không sử dụng voucher.
+                </p>
+              </div>
+
               <div className="space-y-3 mb-6">
                 <div className="flex justify-between text-gray-600">
                   <span>Tổng số lượng:</span>
@@ -325,10 +452,28 @@ export default function CartPage() {
                 </div>
               </div>
 
-              <button className="w-full py-3 bg-red-600 text-white rounded-full font-semibold hover:bg-red-700 transition mb-3">
-                Thanh toán
+              {paymentError && (
+                <div className="mb-4 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg">
+                  {paymentError}
+                </div>
+              )}
+
+              <button
+                onClick={handleCheckout}
+                disabled={isProcessingPayment || isProcessingCOD}
+                className="w-full py-3 bg-red-600 text-white rounded-full font-semibold hover:bg-red-700 transition mb-3 disabled:opacity-60 disabled:cursor-not-allowed"
+              >
+                {isProcessingPayment ? 'Đang chuyển hướng...' : 'Thanh toán VNPAY'}
               </button>
-              
+
+              <button
+                onClick={handleCheckoutCOD}
+                disabled={isProcessingPayment || isProcessingCOD}
+                className="w-full py-3 bg-orange-500 text-white rounded-full font-semibold hover:bg-orange-600 transition mb-3 disabled:opacity-60 disabled:cursor-not-allowed"
+              >
+                {isProcessingCOD ? 'Đang đặt hàng...' : 'Thanh toán COD'}
+              </button>
+
               <Link
                 href="/"
                 className="block w-full py-3 border border-gray-300 text-gray-700 rounded-full font-semibold hover:bg-gray-50 transition text-center"
