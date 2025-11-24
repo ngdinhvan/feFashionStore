@@ -215,6 +215,13 @@ export default function Home() {
 
             {/* Cart & Account */}
             <div className="flex items-center space-x-4">
+              <Link
+                href="/profile"
+                className="text-gray-700 hover:text-red-600 font-medium hidden md:inline-flex items-center gap-2"
+              >
+                <span className="text-xl">👤</span>
+                <span>Hồ sơ</span>
+              </Link>
               <Link href="/cart" className="relative">
                 <span className="text-2xl">🛒</span>
                 {cartItemCount > 0 && (
