@@ -1,299 +1,288 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from "react";
 
-interface Category {
-  id: number;
-  name: string;
-  slug: string;
-  parentId: number | null;
-  description: string;
-  productCount: number;
+interface ApiCategory {
+  ma_DanhMuc: string;
+  ten_DanhMuc: string;
+  ma_DanhMucCha: string | null;
+  ten_DanhMucCha: string | null;
+  trang_Thai: boolean;
 }
 
-export default function CategoriesManagement() {
-  const [categories, setCategories] = useState<Category[]>([
-    {
-      id: 1,
-      name: 'Áo Nam',
-      slug: 'ao-nam',
-      parentId: null,
-      description: 'Các sản phẩm áo dành cho nam',
-      productCount: 25,
-    },
-    {
-      id: 2,
-      name: 'Áo Nữ',
-      slug: 'ao-nu',
-      parentId: null,
-      description: 'Các sản phẩm áo dành cho nữ',
-      productCount: 30,
-    },
-    {
-      id: 3,
-      name: 'Áo Sơ Mi',
-      slug: 'ao-so-mi',
-      parentId: 1,
-      description: 'Áo sơ mi nam',
-      productCount: 12,
-    },
-    {
-      id: 4,
-      name: 'Áo Polo',
-      slug: 'ao-polo',
-      parentId: 1,
-      description: 'Áo polo nam',
-      productCount: 8,
-    },
-  ]);
+interface CategoryGroup {
+  parent: ApiCategory;
+  children: ApiCategory[];
+}
 
+export default function CategoriesAdminPage() {
+  const [categories, setCategories] = useState<ApiCategory[]>([]);
+  const [groups, setGroups] = useState<CategoryGroup[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
-  const [editingCategory, setEditingCategory] = useState<Category | null>(null);
+  const [editing, setEditing] = useState<ApiCategory | null>(null);
+
   const [formData, setFormData] = useState({
-    name: '',
-    slug: '',
-    parentId: null as number | null,
-    description: '',
+    ma_DanhMuc: "",
+    ten_DanhMuc: "",
+    ma_DanhMucCha: null as string | null,
+    trang_Thai: true,
   });
 
-  const parentCategories = categories.filter((c) => c.parentId === null);
+  const handleToggle = async (ma: string) => {
+    const res = await fetch(`https://localhost:7064/api/DanhMuc/toggle/${ma}`, {
+      method: "PUT",
+    });
+
+    if (res.ok) {
+      fetchCategories();
+    } else alert("Không thể thay đổi trạng thái");
+  };
+
+  useEffect(() => {
+    fetchCategories();
+  }, []);
+
+  const fetchCategories = async () => {
+    setIsLoading(true);
+    try {
+      const res = await fetch("https://localhost:7064/api/DanhMuc");
+      const data = await res.json();
+      const list = data.data || data;
+
+      setCategories(list);
+      groupData(list);
+    } catch (err) {
+      console.error("Lỗi:", err);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const groupData = (list: ApiCategory[]) => {
+    const parents = list.filter((c) => !c.ma_DanhMucCha);
+
+    const grouped = parents.map((p) => ({
+      parent: p,
+      children: list.filter((c) => c.ma_DanhMucCha === p.ma_DanhMuc),
+    }));
+
+    setGroups(grouped);
+  };
 
   const handleAdd = () => {
-    setEditingCategory(null);
+    setEditing(null);
     setFormData({
-      name: '',
-      slug: '',
-      parentId: null,
-      description: '',
+      ma_DanhMuc: "",
+      ten_DanhMuc: "",
+      ma_DanhMucCha: null,
+      trang_Thai: true,
     });
     setShowModal(true);
   };
 
-  const handleEdit = (category: Category) => {
-    setEditingCategory(category);
+  const handleEdit = (cat: ApiCategory) => {
+    setEditing(cat);
     setFormData({
-      name: category.name,
-      slug: category.slug,
-      parentId: category.parentId,
-      description: category.description,
+      ma_DanhMuc: cat.ma_DanhMuc,
+      ten_DanhMuc: cat.ten_DanhMuc,
+      ma_DanhMucCha: cat.ma_DanhMucCha,
+      trang_Thai: cat.trang_Thai,
     });
     setShowModal(true);
   };
 
-  const handleSave = () => {
-    if (editingCategory) {
-      setCategories(
-        categories.map((c) =>
-          c.id === editingCategory.id ? { ...c, ...formData } : c
-        )
-      );
-    } else {
-      const newCategory: Category = {
-        id: Math.max(...categories.map((c) => c.id)) + 1,
-        ...formData,
-        productCount: 0,
-      };
-      setCategories([...categories, newCategory]);
-    }
-    setShowModal(false);
+  const handleSave = async () => {
+    const method = editing ? "PUT" : "POST";
+    const url = editing
+      ? `https://localhost:7064/api/DanhMuc/${editing.ma_DanhMuc}`
+      : "https://localhost:7064/api/DanhMuc";
+
+    const payload = {
+      Ma_DanhMuc: formData.ma_DanhMuc,
+      Ten_DanhMuc: formData.ten_DanhMuc,
+      Ma_DanhMucCha: formData.ma_DanhMucCha,
+      Trang_Thai: formData.trang_Thai,
+    };
+
+    const res = await fetch(url, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+
+    if (res.ok) {
+      setShowModal(false);
+      fetchCategories();
+    } else alert("Thất bại!");
   };
 
-  const handleDelete = (id: number) => {
-    // Check if category has children
-    const hasChildren = categories.some((c) => c.parentId === id);
-    if (hasChildren) {
-      alert('Không thể xóa danh mục có danh mục con!');
-      return;
-    }
-    if (confirm('Bạn có chắc muốn xóa danh mục này?')) {
-      setCategories(categories.filter((c) => c.id !== id));
-    }
-  };
+  const handleDelete = async (ma: string) => {
+    if (!confirm("Bạn chắc muốn xóa?")) return;
 
-  const getChildren = (parentId: number) => {
-    return categories.filter((c) => c.parentId === parentId);
+    const res = await fetch(`https://localhost:7064/api/DanhMuc/${ma}`, {
+      method: "DELETE",
+    });
+
+    if (res.ok) fetchCategories();
+    else alert("Không thể xóa danh mục");
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-bold text-gray-800">Quản Lý Danh Mục Sản Phẩm</h1>
-        <button
-          onClick={handleAdd}
-          className="bg-red-600 text-white px-4 py-2 rounded hover:bg-red-700"
-        >
-          + Thêm Danh Mục
+    <div className="p-6 space-y-6">
+      <div className="flex justify-between">
+        <h1 className="text-3xl font-bold text-black">Quản lý danh mục</h1>
+        <button onClick={handleAdd} className="bg-red-600 text-white px-4 py-2 rounded-lg">
+          + Thêm danh mục
         </button>
       </div>
 
-      {/* Categories Tree */}
-      <div className="bg-white rounded-lg shadow p-6">
+      {isLoading ? (
+        <p className="text-black">Đang tải...</p>
+      ) : (
         <div className="space-y-4">
-          {categories
-            .filter((c) => c.parentId === null)
-            .map((category) => {
-              const children = getChildren(category.id);
-              return (
-                <div key={category.id} className="border border-gray-200 rounded-lg p-4">
-                  <div className="flex items-center justify-between">
-                    <div className="flex-1">
-                      <h3 className="font-semibold text-gray-800 text-lg">
-                        {category.name}
-                      </h3>
-                      <p className="text-sm text-gray-600 mt-1">
-                        {category.description}
-                      </p>
-                      <p className="text-xs text-gray-500 mt-1">
-                        Slug: {category.slug} | Sản phẩm: {category.productCount}
-                      </p>
-                    </div>
-                    <div className="space-x-2">
-                      <button
-                        onClick={() => handleEdit(category)}
-                        className="text-blue-600 hover:text-blue-900 text-sm"
-                      >
-                        Sửa
-                      </button>
-                      <button
-                        onClick={() => handleDelete(category.id)}
-                        className="text-red-600 hover:text-red-900 text-sm"
-                      >
-                        Xóa
-                      </button>
-                    </div>
-                  </div>
-                  {children.length > 0 && (
-                    <div className="mt-4 ml-8 space-y-2">
-                      <p className="text-sm font-medium text-gray-700 mb-2">
-                        Danh mục con:
-                      </p>
-                      {children.map((child) => (
-                        <div
-                          key={child.id}
-                          className="flex items-center justify-between p-3 bg-gray-50 rounded"
-                        >
-                          <div>
-                            <p className="font-medium text-gray-800">{child.name}</p>
-                            <p className="text-xs text-gray-600 mt-1">
-                              {child.description} | Sản phẩm: {child.productCount}
-                            </p>
-                          </div>
-                          <div className="space-x-2">
-                            <button
-                              onClick={() => handleEdit(child)}
-                              className="text-blue-600 hover:text-blue-900 text-sm"
-                            >
-                              Sửa
-                            </button>
-                            <button
-                              onClick={() => handleDelete(child.id)}
-                              className="text-red-600 hover:text-red-900 text-sm"
-                            >
-                              Xóa
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-        </div>
-      </div>
+          {groups.map((grp) => (
+            <div key={grp.parent.ma_DanhMuc} className="border p-4 rounded-lg bg-white shadow">
 
-      {/* Modal */}
-      {showModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg p-6 w-full max-w-md">
-            <h2 className="text-xl font-bold mb-4">
-              {editingCategory ? 'Sửa Danh Mục' : 'Thêm Danh Mục'}
-            </h2>
-            <div className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Tên Danh Mục
-                </label>
-                <input
-                  type="text"
-                  value={formData.name}
-                  onChange={(e) =>
-                    setFormData({
-                      ...formData,
-                      name: e.target.value,
-                      slug: e.target.value.toLowerCase().replace(/\s+/g, '-'),
-                    })
-                  }
-                  className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-red-500"
-                />
+              {/* --- Parent --- */}
+              <div className="flex justify-between items-center mb-2">
+                <div>
+                  <h2 className="font-bold text-lg text-black">{grp.parent.ten_DanhMuc}</h2>
+                  <p className="text-sm text-black">
+                    Mã: {grp.parent.ma_DanhMuc} • Trạng thái:{" "}
+                    {grp.parent.trang_Thai ? "✔️ Hiện" : "❌ Ẩn"}
+                  </p>
+                </div>
+
+                <div className="space-x-2">
+                  <button onClick={() => handleEdit(grp.parent)} className="text-blue-600">
+                    Sửa
+                  </button>
+
+                  <button
+                    onClick={() => handleToggle(grp.parent.ma_DanhMuc)}
+                    className={grp.parent.trang_Thai ? "text-yellow-600" : "text-green-600"}
+                  >
+                    {grp.parent.trang_Thai ? "Ẩn" : "Hiện"}
+                  </button>
+
+                  <button
+                    onClick={() => handleDelete(grp.parent.ma_DanhMuc)}
+                    className="text-red-600"
+                  >
+                    Xóa
+                  </button>
+                </div>
               </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Slug
-                </label>
-                <input
-                  type="text"
-                  value={formData.slug}
-                  onChange={(e) =>
-                    setFormData({ ...formData, slug: e.target.value })
-                  }
-                  className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-red-500"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Danh Mục Cha
-                </label>
-                <select
-                  value={formData.parentId || ''}
-                  onChange={(e) =>
-                    setFormData({
-                      ...formData,
-                      parentId: e.target.value ? parseInt(e.target.value) : null,
-                    })
-                  }
-                  className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-red-500"
-                >
-                  <option value="">-- Không có (Danh mục gốc) --</option>
-                  {parentCategories.map((cat) => (
-                    <option key={cat.id} value={cat.id}>
-                      {cat.name}
-                    </option>
+
+              {/* --- Children --- */}
+              {grp.children.length > 0 && (
+                <div className="ml-6 mt-3 space-y-2 border-l pl-4">
+                  <p className="font-medium text-black">Danh mục con:</p>
+
+                  {grp.children.map((child) => (
+                    <div key={child.ma_DanhMuc} className="flex justify-between bg-gray-50 p-3 rounded">
+                      <div>
+                        <p className="font-medium text-black">{child.ten_DanhMuc}</p>
+                        <p className="text-xs text-black">
+                          Mã: {child.ma_DanhMuc} • Trạng thái:{" "}
+                          {child.trang_Thai ? "✔️ Hiện" : "❌ Ẩn"}
+                        </p>
+                      </div>
+
+                      <div className="space-x-2">
+                        <button onClick={() => handleEdit(child)} className="text-blue-600">
+                          Sửa
+                        </button>
+
+                        <button
+                          onClick={() => handleToggle(child.ma_DanhMuc)}
+                          className={child.trang_Thai ? "text-yellow-600" : "text-green-600"}
+                        >
+                          {child.trang_Thai ? "Ẩn" : "Hiện"}
+                        </button>
+
+                        <button
+                          onClick={() => handleDelete(child.ma_DanhMuc)}
+                          className="text-red-600"
+                        >
+                          Xóa
+                        </button>
+                      </div>
+                    </div>
                   ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Mô Tả
-                </label>
-                <textarea
-                  value={formData.description}
-                  onChange={(e) =>
-                    setFormData({ ...formData, description: e.target.value })
-                  }
-                  rows={3}
-                  className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-red-500"
-                />
-              </div>
+                </div>
+              )}
             </div>
-            <div className="flex space-x-3 mt-6">
-              <button
-                onClick={handleSave}
-                className="flex-1 bg-red-600 text-white px-4 py-2 rounded hover:bg-red-700"
-              >
-                Lưu
-              </button>
-              <button
-                onClick={() => setShowModal(false)}
-                className="flex-1 bg-gray-300 text-gray-700 px-4 py-2 rounded hover:bg-gray-400"
-              >
-                Hủy
-              </button>
-            </div>
-          </div>
+          ))}
         </div>
       )}
+
+      {/* MODAL */}
+{showModal && (
+  <div className="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center">
+    <div className="bg-white p-6 w-full max-w-md rounded-lg shadow-lg">
+
+      <h2 className="text-xl font-bold mb-4 text-black">
+        {editing ? "Sửa danh mục" : "Thêm danh mục"}
+      </h2>
+
+      <div className="space-y-4">
+
+        <input
+          type="text"
+          placeholder="Mã danh mục"
+          value={formData.ma_DanhMuc}
+          onChange={(e) => setFormData({ ...formData, ma_DanhMuc: e.target.value })}
+          className="w-full border px-3 py-2 rounded text-black placeholder:text-gray-700"
+          disabled={!!editing}
+        />
+
+        <input
+          type="text"
+          placeholder="Tên danh mục"
+          value={formData.ten_DanhMuc}
+          onChange={(e) => setFormData({ ...formData, ten_DanhMuc: e.target.value })}
+          className="w-full border px-3 py-2 rounded text-black placeholder:text-gray-700"
+        />
+
+        {/* Danh mục cha */}
+        <select
+          value={formData.ma_DanhMucCha ?? ""}
+          onChange={(e) =>
+            setFormData({ ...formData, ma_DanhMucCha: e.target.value || null })
+          }
+          className="w-full border px-3 py-2 rounded text-black"
+        >
+          <option value="" className="text-black">
+            -- Không có danh mục --
+          </option>
+
+          {categories
+            .filter((c) => c.ma_DanhMucCha === null)
+            .map((c) => (
+              <option key={c.ma_DanhMuc} value={c.ma_DanhMuc} className="text-black">
+                {c.ten_DanhMuc}
+              </option>
+            ))}
+        </select>
+        <button
+          onClick={handleSave}
+          className="w-full bg-red-600 text-white py-2 rounded-lg hover:bg-red-700"
+        >
+          Lưu
+        </button>
+
+        <button
+          onClick={() => setShowModal(false)}
+          className="w-full py-2 rounded-lg bg-gray-200 text-black"
+        >
+          Hủy
+        </button>
+      </div>
+    </div>
+  </div>
+)}
     </div>
   );
 }
-
