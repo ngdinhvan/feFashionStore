@@ -223,13 +223,7 @@ export default function Home() {
             </Link>
 
             <nav className="hidden lg:flex items-center gap-6 text-sm font-medium text-slate-600">
-              <Link href="/" className="hover:text-red-600 transition">Trang chủ</Link>
-              <button
-                onClick={clearCategorySelection}
-                className="hover:text-red-600 transition"
-              >
-                Tất cả sản phẩm
-              </button>
+              
               <a href="#categories" className="hover:text-red-600 transition">Danh mục</a>
               <a href="#best-seller" className="hover:text-red-600 transition">Bán chạy</a>
               <a href="#footer" className="hover:text-red-600 transition">Liên hệ</a>
