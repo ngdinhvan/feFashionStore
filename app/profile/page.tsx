@@ -106,10 +106,16 @@ export default function ProfilePage() {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
+          // include both naming conventions to match API expectations
+          maTaiKhoan: profile?.taiKhoan?.maTaiKhoan ?? customerId,
           ma_TaiKhoan: profile?.taiKhoan?.maTaiKhoan ?? customerId,
+          hoTen: fullName,
           ho_Ten: fullName,
+          soDienThoai: phone,
           so_Dien_Thoai: phone,
+          diaChi: address,
           dia_Chi: address,
+          hinhAnh: avatarUrl,
           hinh_Anh: avatarUrl,
         }),
       });
