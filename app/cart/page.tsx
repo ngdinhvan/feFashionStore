@@ -10,6 +10,8 @@ export default function CartPage() {
   const router = useRouter();
   const { cartData, isLoading, error, refreshCart } = useCart();
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [updatingItems, setUpdatingItems] = useState<Set<string>>(new Set());
+  const [updateError, setUpdateError] = useState<string | null>(null);
 
   useEffect(() => {
     const updateAuthState = () => {
@@ -28,6 +30,76 @@ export default function CartPage() {
       style: 'currency',
       currency: 'VND',
     }).format(price);
+  };
+
+  // Get customer ID from localStorage
+  const getCustomerId = (): number | null => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const authUser = localStorage.getItem('authUser');
+      if (!authUser) return null;
+      const user = JSON.parse(authUser);
+      return user.ma_TaiKhoan || user.maKhachHang || user.ma_KhachHang || null;
+    } catch {
+      return null;
+    }
+  };
+
+  // Update quantity for a cart item
+  const handleUpdateQuantity = async (
+    maSanPham: string,
+    maBienThe: number,
+    newQuantity: number
+  ) => {
+    if (newQuantity < 1) {
+      setUpdateError('Số lượng phải lớn hơn 0');
+      setTimeout(() => setUpdateError(null), 3000);
+      return;
+    }
+
+    const customerId = getCustomerId();
+    if (!customerId) {
+      setUpdateError('Vui lòng đăng nhập');
+      return;
+    }
+
+    const itemKey = `${maSanPham}-${maBienThe}`;
+    setUpdatingItems((prev) => new Set(prev).add(itemKey));
+    setUpdateError(null);
+
+    try {
+      const url = `https://localhost:7064/api/GioHang/${customerId}/update?maSanPham=${maSanPham}&soLuong=${newQuantity}&maBienThe=${maBienThe}`;
+      
+      const response = await fetch(url, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      });
+
+      const data = await response.json();
+
+      if (!response.ok || data?.success === false) {
+        throw new Error(data?.message || 'Không thể cập nhật số lượng');
+      }
+
+      // Refresh cart after successful update
+      refreshCart();
+      
+      // Dispatch event to notify other components
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('cartUpdated'));
+      }
+    } catch (err) {
+      setUpdateError(err instanceof Error ? err.message : 'Đã xảy ra lỗi');
+      setTimeout(() => setUpdateError(null), 3000);
+    } finally {
+      setUpdatingItems((prev) => {
+        const newSet = new Set(prev);
+        newSet.delete(itemKey);
+        return newSet;
+      });
+    }
   };
 
   if (!isAuthenticated) {
@@ -117,6 +189,12 @@ export default function CartPage() {
       <div className="container mx-auto px-4 py-8">
         <h1 className="text-3xl font-bold text-gray-800 mb-6">Giỏ hàng của bạn</h1>
 
+        {updateError && (
+          <div className="mb-4 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg">
+            {updateError}
+          </div>
+        )}
+
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* Cart Items */}
           <div className="lg:col-span-2 space-y-4">
@@ -171,9 +249,47 @@ export default function CartPage() {
                           </span>
                         )}
                       </div>
-                      <span className="text-sm text-gray-500 mt-1">
-                        Số lượng: {item.so_Luong}
-                      </span>
+                      <div className="flex items-center gap-2 mt-2">
+                        <span className="text-sm text-gray-500">Số lượng:</span>
+                        <div className="flex items-center gap-1 border border-gray-300 rounded">
+                          <button
+                            onClick={() =>
+                              handleUpdateQuantity(
+                                item.ma_SanPham,
+                                item.ma_BienThe,
+                                item.so_Luong - 1
+                              )
+                            }
+                            disabled={
+                              updatingItems.has(`${item.ma_SanPham}-${item.ma_BienThe}`) ||
+                              item.so_Luong <= 1
+                            }
+                            className="w-8 h-8 flex items-center justify-center hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed transition"
+                          >
+                            −
+                          </button>
+                          <span className="px-3 py-1 min-w-[3rem] text-center text-sm font-medium">
+                            {updatingItems.has(`${item.ma_SanPham}-${item.ma_BienThe}`) ? (
+                              <span className="animate-pulse">...</span>
+                            ) : (
+                              item.so_Luong
+                            )}
+                          </span>
+                          <button
+                            onClick={() =>
+                              handleUpdateQuantity(
+                                item.ma_SanPham,
+                                item.ma_BienThe,
+                                item.so_Luong + 1
+                              )
+                            }
+                            disabled={updatingItems.has(`${item.ma_SanPham}-${item.ma_BienThe}`)}
+                            className="w-8 h-8 flex items-center justify-center hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed transition"
+                          >
+                            +
+                          </button>
+                        </div>
+                      </div>
                     </div>
                     <div className="text-right">
                       <p className="text-sm text-gray-500">Thành tiền</p>
