@@ -5,24 +5,29 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
+interface BienThe {
+  mau_Sac: string;
+  kich_Thuoc: string;
+  so_Luong: number;
+  gia_BienThe: number;
+  gia_Giam: number | null;
+  phanTramGiam: number | null;
+}
+
 interface ApiProduct {
   ma_SanPham: string;
   ten_SanPham: string;
   ma_DanhMuc: string;
   mo_Ta: string;
-  gia: number;
-  gia_Giam: number | null;
-  so_Luong: number;
-  mau_Sac: string;
-  kich_Thuoc: string;
   trang_Thai: boolean;
+  bienThes: BienThe[];
+  hinhAnhs: { duongDan: string }[];
   danhMuc?: {
     ma_DanhMuc: string;
     ten_DanhMuc: string;
     ma_DanhMucCha: string | null;
     trang_Thai: boolean;
   };
-  hinhAnhSanPhams?: { duongDan: string }[];
 }
 
 interface ApiCategory {
@@ -145,6 +150,35 @@ export default function Home() {
       (product) => product.danhMuc?.ten_DanhMuc === selectedCategory
     );
   }, [products, selectedCategory]);
+
+  // Helper function to get display price from product variants
+  const getProductDisplayPrice = (product: ApiProduct) => {
+    if (!product.bienThes || product.bienThes.length === 0) return null;
+    
+    // Get the lowest price (either discounted or original)
+    const prices = product.bienThes.map(variant => 
+      variant.gia_Giam ?? variant.gia_BienThe
+    );
+    return Math.min(...prices);
+  };
+
+  // Helper function to get original price from product variants
+  const getProductOriginalPrice = (product: ApiProduct) => {
+    if (!product.bienThes || product.bienThes.length === 0) return null;
+    
+    // Get the lowest original price
+    const prices = product.bienThes.map(variant => variant.gia_BienThe);
+    return Math.min(...prices);
+  };
+
+  // Helper function to calculate discount percentage
+  const getProductDiscount = (product: ApiProduct) => {
+    const displayPrice = getProductDisplayPrice(product);
+    const originalPrice = getProductOriginalPrice(product);
+    
+    if (!displayPrice || !originalPrice || displayPrice >= originalPrice) return null;
+    return Math.round((1 - displayPrice / originalPrice) * 100);
+  };
 
   const formatPrice = (price: number) => {
     return new Intl.NumberFormat("vi-VN", {
@@ -337,16 +371,21 @@ export default function Home() {
         ) : (
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
             {filteredProducts.map((product) => {
-              const displayPrice = product.gia_Giam ?? product.gia;
-              const originalPrice = product.gia_Giam ? product.gia : null;
-              const discount =
-                originalPrice && displayPrice
-                  ? Math.round((1 - displayPrice / originalPrice) * 100)
-                  : null;
+              const displayPrice = getProductDisplayPrice(product);
+              const originalPrice = getProductOriginalPrice(product);
+              const discount = getProductDiscount(product);
               const imageSrc =
-                product.hinhAnhSanPhams && product.hinhAnhSanPhams.length > 0
-                  ? product.hinhAnhSanPhams[0].duongDan 
+                product.hinhAnhs && product.hinhAnhs.length > 0
+                  ? product.hinhAnhs[0].duongDan 
                   : `https://placehold.co/600x800/EEE/31343C?text=${encodeURIComponent(product.ten_SanPham)}`;
+              
+              // Get available sizes and colors from variants
+              const availableSizes = product.bienThes 
+                ? [...new Set(product.bienThes.map(v => v.kich_Thuoc))].join(', ')
+                : '';
+              const availableColors = product.bienThes 
+                ? [...new Set(product.bienThes.map(v => v.mau_Sac))].length
+                : 0;
 
               return (
                 <Link
@@ -374,7 +413,7 @@ export default function Home() {
                   <div className="p-4 space-y-2">
                     <div className="flex items-center justify-between text-xs text-gray-500">
                       <span>{product.danhMuc?.ten_DanhMuc ?? 'Danh mục'}</span>
-                      <span>{product.kich_Thuoc}</span>
+                      {availableSizes && <span>{availableSizes}</span>}
                     </div>
                     <h3 className="font-semibold text-gray-800 line-clamp-2 min-h-[3rem]">
                       {product.ten_SanPham}
@@ -382,16 +421,23 @@ export default function Home() {
                     <p className="text-sm text-gray-500 line-clamp-2 min-h-[2.5rem]">
                       {product.mo_Ta}
                     </p>
-                    <div className="flex items-center space-x-2">
-                      <span className="text-red-600 font-bold text-lg">
-                        {formatPrice(displayPrice)}
-                      </span>
-                      {originalPrice && (
-                        <span className="text-gray-400 line-through text-sm">
-                          {formatPrice(originalPrice)}
+                    {displayPrice && (
+                      <div className="flex items-center space-x-2">
+                        <span className="text-red-600 font-bold text-lg">
+                          {formatPrice(displayPrice)}
                         </span>
-                      )}
-                    </div>
+                        {originalPrice && originalPrice > displayPrice && (
+                          <span className="text-gray-400 line-through text-sm">
+                            {formatPrice(originalPrice)}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                    {availableColors > 0 && (
+                      <p className="text-xs text-gray-500">
+                        {availableColors} màu sắc
+                      </p>
+                    )}
                     <div className="w-full mt-2 bg-red-50 text-red-600 py-2 rounded text-center font-semibold">
                       Xem chi tiết
                     </div>
