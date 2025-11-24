@@ -5,24 +5,29 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 
+interface BienThe {
+  mau_Sac: string;
+  kich_Thuoc: string;
+  so_Luong: number;
+  gia_BienThe: number;
+  gia_Giam: number | null;
+  phanTramGiam: number | null;
+}
+
 interface ProductDetail {
   ma_SanPham: string;
   ten_SanPham: string;
   ma_DanhMuc: string;
   mo_Ta: string;
-  gia: number;
-  gia_Giam: number | null;
-  so_Luong: number;
-  mau_Sac: string;
-  kich_Thuoc: string;
   trang_Thai: boolean;
+  bienThes: BienThe[];
+  hinhAnhs: Array<{ duongDan: string }>;
   danhMuc?: {
     ma_DanhMuc: string;
     ten_DanhMuc: string;
     ma_DanhMucCha: string | null;
     trang_Thai: boolean;
   };
-  hinhAnhSanPhams?: Array<{ ma_HinhAnh: number; duongDan: string }>;
 }
 
 export default function ProductDetailPage() {
@@ -34,6 +39,8 @@ export default function ProductDetailPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
+  const [selectedColor, setSelectedColor] = useState<string | null>(null);
+  const [selectedSize, setSelectedSize] = useState<string | null>(null);
 
   useEffect(() => {
     if (!productId) return;
@@ -45,13 +52,22 @@ export default function ProductDetailPage() {
         const response = await fetch(`https://localhost:7064/api/SanPham/${productId}`);
         const data = await response.json();
 
-        if (!response.ok) {
+        if (!response.ok || data?.success === false) {
           throw new Error(data?.message || 'Không thể tải thông tin sản phẩm.');
         }
 
-        setProduct(data);
-        if (data?.hinhAnhSanPhams?.length) {
-          setSelectedImage(data.hinhAnhSanPhams[0].duongDan);
+        const productData = data?.data || data;
+        setProduct(productData);
+        
+        if (productData?.hinhAnhs?.length) {
+          setSelectedImage(productData.hinhAnhs[0].duongDan);
+        }
+        
+        // Set default selected color and size from first variant
+        if (productData?.bienThes?.length > 0) {
+          const firstVariant = productData.bienThes[0];
+          setSelectedColor(firstVariant.mau_Sac);
+          setSelectedSize(firstVariant.kich_Thuoc);
         }
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Đã xảy ra lỗi.');
@@ -63,8 +79,41 @@ export default function ProductDetailPage() {
     fetchProduct();
   }, [productId]);
 
-  const displayPrice = useMemo(() => product?.gia_Giam ?? product?.gia ?? 0, [product]);
-  const originalPrice = useMemo(() => (product?.gia_Giam ? product.gia : null), [product]);
+  // Get selected variant based on color and size
+  const selectedVariant = useMemo(() => {
+    if (!product || !selectedColor || !selectedSize) return null;
+    return product.bienThes?.find(
+      (v) => v.mau_Sac === selectedColor && v.kich_Thuoc === selectedSize
+    ) || null;
+  }, [product, selectedColor, selectedSize]);
+
+  // Get available colors and sizes
+  const availableColors = useMemo(() => {
+    if (!product?.bienThes) return [];
+    return [...new Set(product.bienThes.map((v) => v.mau_Sac))];
+  }, [product]);
+
+  const availableSizes = useMemo(() => {
+    if (!product?.bienThes || !selectedColor) return [];
+    return [
+      ...new Set(
+        product.bienThes
+          .filter((v) => v.mau_Sac === selectedColor)
+          .map((v) => v.kich_Thuoc)
+      ),
+    ];
+  }, [product, selectedColor]);
+
+  const displayPrice = useMemo(
+    () => selectedVariant?.gia_Giam ?? selectedVariant?.gia_BienThe ?? 0,
+    [selectedVariant]
+  );
+  const originalPrice = useMemo(
+    () => (selectedVariant?.gia_Giam ? selectedVariant.gia_BienThe : null),
+    [selectedVariant]
+  );
+  const discountPercent = useMemo(() => selectedVariant?.phanTramGiam ?? null, [selectedVariant]);
+  const stockQuantity = useMemo(() => selectedVariant?.so_Luong ?? 0, [selectedVariant]);
 
   const formatPrice = (price: number) =>
     new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(price);
@@ -121,19 +170,19 @@ export default function ProductDetailPage() {
               )}
             </div>
 
-            {product.hinhAnhSanPhams && product.hinhAnhSanPhams.length > 1 && (
+            {product.hinhAnhs && product.hinhAnhs.length > 1 && (
               <div className="flex gap-3 overflow-x-auto pb-2">
-                {product.hinhAnhSanPhams.map((image) => (
+                {product.hinhAnhs.map((image, index) => (
                   <button
-                      key={image.ma_HinhAnh}
-                      onClick={() => setSelectedImage(image.duongDan)}
+                    key={index}
+                    onClick={() => setSelectedImage(image.duongDan)}
                     className={`relative w-24 h-24 rounded-xl border overflow-hidden ${
                       selectedImage === image.duongDan ? 'border-red-500' : 'border-gray-200'
                     }`}
                   >
                     <Image
                       src={image.duongDan}
-                      alt={`${product.ten_SanPham} - ${image.ma_HinhAnh}`}
+                      alt={`${product.ten_SanPham} - ${index + 1}`}
                       fill
                       className="object-cover"
                       sizes="96px"
@@ -156,9 +205,14 @@ export default function ProductDetailPage() {
               <span className="text-4xl font-bold text-red-600">
                 {formatPrice(displayPrice)}
               </span>
-              {originalPrice && (
+              {originalPrice && originalPrice > displayPrice && (
                 <span className="text-lg text-gray-400 line-through">
                   {formatPrice(originalPrice)}
+                </span>
+              )}
+              {discountPercent && (
+                <span className="bg-red-100 text-red-600 px-3 py-1 rounded-full text-sm font-semibold">
+                  -{discountPercent}%
                 </span>
               )}
             </div>
@@ -166,37 +220,87 @@ export default function ProductDetailPage() {
             <p className="text-gray-600 leading-relaxed">{product.mo_Ta}</p>
 
             <div className="space-y-4">
-              <div className="flex items-center gap-4">
-                <span className="text-gray-500 w-24">Màu sắc:</span>
-                <span className="font-medium text-gray-800">{product.mau_Sac}</span>
+              <div className="flex items-start gap-4">
+                <span className="text-gray-500 w-24 pt-2">Màu sắc:</span>
+                <div className="flex flex-wrap gap-2">
+                  {availableColors.map((color) => {
+                    const isAvailable = product.bienThes?.some((v) => v.mau_Sac === color);
+                    return (
+                      <button
+                        key={color}
+                        onClick={() => {
+                          setSelectedColor(color);
+                          // Auto-select first available size for this color
+                          const sizesForColor = product.bienThes
+                            ?.filter((v) => v.mau_Sac === color)
+                            .map((v) => v.kich_Thuoc) || [];
+                          if (sizesForColor.length > 0 && !sizesForColor.includes(selectedSize || '')) {
+                            setSelectedSize(sizesForColor[0]);
+                          }
+                        }}
+                        disabled={!isAvailable}
+                        className={`px-4 py-2 rounded-full border text-sm font-medium transition ${
+                          selectedColor === color
+                            ? 'border-red-500 bg-red-50 text-red-600'
+                            : 'border-gray-200 text-gray-700 hover:border-gray-300'
+                        } ${!isAvailable ? 'opacity-50 cursor-not-allowed' : ''}`}
+                      >
+                        {color}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
               <div className="flex items-start gap-4">
-                <span className="text-gray-500 w-24">Kích thước:</span>
+                <span className="text-gray-500 w-24 pt-2">Kích thước:</span>
                 <div className="flex flex-wrap gap-2">
-                  {product.kich_Thuoc.split(',').map((size) => (
-                    <span
-                      key={size.trim()}
-                      className="px-4 py-2 rounded-full border border-gray-200 text-sm font-medium"
-                    >
-                      {size.trim()}
-                    </span>
-                  ))}
+                  {availableSizes.map((size) => {
+                    const variant = product.bienThes?.find(
+                      (v) => v.mau_Sac === selectedColor && v.kich_Thuoc === size
+                    );
+                    const isAvailable = variant && variant.so_Luong > 0;
+                    return (
+                      <button
+                        key={size}
+                        onClick={() => setSelectedSize(size)}
+                        disabled={!isAvailable}
+                        className={`px-4 py-2 rounded-full border text-sm font-medium transition ${
+                          selectedSize === size
+                            ? 'border-red-500 bg-red-50 text-red-600'
+                            : 'border-gray-200 text-gray-700 hover:border-gray-300'
+                        } ${!isAvailable ? 'opacity-50 cursor-not-allowed' : ''}`}
+                      >
+                        {size}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
               <div className="flex items-center gap-4">
                 <span className="text-gray-500 w-24">Tồn kho:</span>
-                <span className="font-semibold text-gray-900">{product.so_Luong} sản phẩm</span>
+                <span className={`font-semibold ${stockQuantity > 0 ? 'text-gray-900' : 'text-red-600'}`}>
+                  {stockQuantity > 0 ? `${stockQuantity} sản phẩm` : 'Hết hàng'}
+                </span>
               </div>
             </div>
 
             <div className="flex gap-4">
-              <button className="flex-1 bg-red-600 text-white py-3 rounded-full font-semibold hover:bg-red-700 transition">
+              <button 
+                disabled={!selectedVariant || stockQuantity === 0}
+                className="flex-1 bg-red-600 text-white py-3 rounded-full font-semibold hover:bg-red-700 transition disabled:bg-gray-300 disabled:cursor-not-allowed"
+              >
                 Thêm vào giỏ
               </button>
-              <button className="flex-1 border border-red-600 text-red-600 py-3 rounded-full font-semibold hover:bg-red-50 transition">
+              <button 
+                disabled={!selectedVariant || stockQuantity === 0}
+                className="flex-1 border border-red-600 text-red-600 py-3 rounded-full font-semibold hover:bg-red-50 transition disabled:border-gray-300 disabled:text-gray-400 disabled:cursor-not-allowed"
+              >
                 Mua ngay
               </button>
             </div>
+            {(!selectedColor || !selectedSize) && (
+              <p className="text-sm text-red-600">Vui lòng chọn màu sắc và kích thước</p>
+            )}
           </div>
         </div>
       </div>
