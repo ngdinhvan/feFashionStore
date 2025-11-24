@@ -1,0 +1,229 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import Image from 'next/image';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useCart } from '@/hooks/useCart';
+
+export default function CartPage() {
+  const router = useRouter();
+  const { cartData, isLoading, error, refreshCart } = useCart();
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+
+  useEffect(() => {
+    const updateAuthState = () => {
+      const token = typeof window !== 'undefined' ? localStorage.getItem('authToken') : null;
+      setIsAuthenticated(!!token);
+      if (!token) {
+        router.push('/login');
+      }
+    };
+
+    updateAuthState();
+  }, [router]);
+
+  const formatPrice = (price: number) => {
+    return new Intl.NumberFormat('vi-VN', {
+      style: 'currency',
+      currency: 'VND',
+    }).format(price);
+  };
+
+  if (!isAuthenticated) {
+    return null; // Will redirect to login
+  }
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <div className="animate-spin h-12 w-12 border-4 border-gray-200 border-t-red-500 rounded-full" />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <div className="bg-white border border-gray-200 rounded-lg p-8 text-center space-y-4 max-w-md">
+          <p className="text-red-600">{error}</p>
+          <button
+            onClick={() => refreshCart()}
+            className="px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700 transition"
+          >
+            Thử lại
+          </button>
+          <Link
+            href="/"
+            className="block px-4 py-2 border border-gray-300 rounded hover:bg-gray-50 transition"
+          >
+            Về trang chủ
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (!cartData || !cartData.sanPhams || cartData.sanPhams.length === 0) {
+    return (
+      <div className="min-h-screen bg-gray-50">
+        {/* Header */}
+        <header className="bg-white shadow-sm sticky top-0 z-50">
+          <div className="container mx-auto px-4 py-4">
+            <div className="flex items-center justify-between">
+              <Link href="/" className="text-2xl font-bold text-red-600">
+                YODY
+              </Link>
+              <Link href="/" className="text-gray-600 hover:text-red-600">
+                Tiếp tục mua sắm
+              </Link>
+            </div>
+          </div>
+        </header>
+
+        <div className="container mx-auto px-4 py-16">
+          <div className="bg-white rounded-lg shadow-sm p-12 text-center">
+            <div className="text-6xl mb-4">🛒</div>
+            <h2 className="text-2xl font-bold text-gray-800 mb-2">Giỏ hàng của bạn đang trống</h2>
+            <p className="text-gray-600 mb-6">Hãy thêm sản phẩm vào giỏ hàng để tiếp tục mua sắm</p>
+            <Link
+              href="/"
+              className="inline-block px-6 py-3 bg-red-600 text-white rounded-full font-semibold hover:bg-red-700 transition"
+            >
+              Mua sắm ngay
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+      {/* Header */}
+      <header className="bg-white shadow-sm sticky top-0 z-50">
+        <div className="container mx-auto px-4 py-4">
+          <div className="flex items-center justify-between">
+            <Link href="/" className="text-2xl font-bold text-red-600">
+              YODY
+            </Link>
+            <Link href="/" className="text-gray-600 hover:text-red-600">
+              Tiếp tục mua sắm
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      <div className="container mx-auto px-4 py-8">
+        <h1 className="text-3xl font-bold text-gray-800 mb-6">Giỏ hàng của bạn</h1>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          {/* Cart Items */}
+          <div className="lg:col-span-2 space-y-4">
+            {cartData.sanPhams.map((item, index) => (
+              <div
+                key={`${item.ma_SanPham}-${item.ma_BienThe}-${index}`}
+                className="bg-white rounded-lg shadow-sm p-6 flex flex-col sm:flex-row gap-4"
+              >
+                {/* Product Image */}
+                <Link
+                  href={`/productdetail/${item.ma_SanPham}`}
+                  className="relative w-full sm:w-32 h-40 sm:h-32 rounded-lg overflow-hidden bg-gray-100 flex-shrink-0"
+                >
+                  <Image
+                    src={item.hinh_Anh}
+                    alt={item.ten_SanPham}
+                    fill
+                    className="object-cover"
+                    sizes="(max-width: 640px) 100vw, 128px"
+                  />
+                </Link>
+
+                {/* Product Info */}
+                <div className="flex-1 flex flex-col justify-between">
+                  <div>
+                    <Link
+                      href={`/productdetail/${item.ma_SanPham}`}
+                      className="text-lg font-semibold text-gray-800 hover:text-red-600 transition mb-2"
+                    >
+                      {item.ten_SanPham}
+                    </Link>
+                    <div className="flex flex-wrap gap-2 text-sm text-gray-600 mb-2">
+                      <span className="px-2 py-1 bg-gray-100 rounded">
+                        Màu: {item.mau_Sac}
+                      </span>
+                      <span className="px-2 py-1 bg-gray-100 rounded">
+                        Size: {item.kich_Thuoc}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Price and Quantity */}
+                  <div className="flex items-center justify-between mt-4">
+                    <div className="flex flex-col">
+                      <div className="flex items-center gap-2">
+                        <span className="text-lg font-bold text-red-600">
+                          {formatPrice(item.gia_Giam || item.gia_Goc)}
+                        </span>
+                        {item.gia_Giam && item.gia_Giam < item.gia_Goc && (
+                          <span className="text-sm text-gray-400 line-through">
+                            {formatPrice(item.gia_Goc)}
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-sm text-gray-500 mt-1">
+                        Số lượng: {item.so_Luong}
+                      </span>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-sm text-gray-500">Thành tiền</p>
+                      <p className="text-xl font-bold text-gray-800">
+                        {formatPrice(item.thanh_Tien)}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Order Summary */}
+          <div className="lg:col-span-1">
+            <div className="bg-white rounded-lg shadow-sm p-6 sticky top-24">
+              <h2 className="text-xl font-bold text-gray-800 mb-4">Tóm tắt đơn hàng</h2>
+              
+              <div className="space-y-3 mb-6">
+                <div className="flex justify-between text-gray-600">
+                  <span>Tổng số lượng:</span>
+                  <span className="font-semibold">{cartData.tong_So_Luong} sản phẩm</span>
+                </div>
+                <div className="flex justify-between text-gray-600">
+                  <span>Tạm tính:</span>
+                  <span className="font-semibold">{formatPrice(cartData.tong_Tien)}</span>
+                </div>
+                <div className="border-t border-gray-200 pt-3">
+                  <div className="flex justify-between text-lg font-bold text-gray-800">
+                    <span>Tổng cộng:</span>
+                    <span className="text-red-600">{formatPrice(cartData.tong_Tien)}</span>
+                  </div>
+                </div>
+              </div>
+
+              <button className="w-full py-3 bg-red-600 text-white rounded-full font-semibold hover:bg-red-700 transition mb-3">
+                Thanh toán
+              </button>
+              
+              <Link
+                href="/"
+                className="block w-full py-3 border border-gray-300 text-gray-700 rounded-full font-semibold hover:bg-gray-50 transition text-center"
+              >
+                Tiếp tục mua sắm
+              </Link>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useCart } from "@/hooks/useCart";
 
 interface BienThe {
   mau_Sac: string;
@@ -54,6 +55,7 @@ export default function Home() {
   const [products, setProducts] = useState<ApiProduct[]>([]);
   const [isLoadingProducts, setIsLoadingProducts] = useState(true);
   const [productError, setProductError] = useState("");
+  const { cartItemCount } = useCart();
 
   useEffect(() => {
     const updateAuthState = () => {
@@ -213,12 +215,14 @@ export default function Home() {
 
             {/* Cart & Account */}
             <div className="flex items-center space-x-4">
-              <button className="relative">
+              <Link href="/cart" className="relative">
                 <span className="text-2xl">🛒</span>
-                <span className="absolute -top-2 -right-2 bg-red-600 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">
-                  0
-                </span>
-              </button>
+                {cartItemCount > 0 && (
+                  <span className="absolute -top-2 -right-2 bg-red-600 text-white text-xs rounded-full min-w-[20px] h-5 flex items-center justify-center px-1">
+                    {cartItemCount > 99 ? '99+' : cartItemCount}
+                  </span>
+                )}
+              </Link>
               {isAuthenticated ? (
                 <button
                   onClick={handleLogout}
@@ -439,7 +443,7 @@ export default function Home() {
                       </p>
                     )}
                     <div className="w-full mt-2 bg-red-50 text-red-600 py-2 rounded text-center font-semibold">
-                      Xem chi tiết
+                      Mua ngay 
                     </div>
                   </div>
                 </Link>

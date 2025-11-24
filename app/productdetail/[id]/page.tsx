@@ -4,8 +4,10 @@ import { useEffect, useMemo, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
+import { useCart } from '@/hooks/useCart';
 
 interface BienThe {
+  ma_BienThe?: number;
   mau_Sac: string;
   kich_Thuoc: string;
   so_Luong: number;
@@ -41,6 +43,10 @@ export default function ProductDetailPage() {
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [selectedColor, setSelectedColor] = useState<string | null>(null);
   const [selectedSize, setSelectedSize] = useState<string | null>(null);
+  const [quantity, setQuantity] = useState(1);
+  const [isAddingToCart, setIsAddingToCart] = useState(false);
+  const [cartMessage, setCartMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const { cartItemCount, refreshCart } = useCart();
 
   useEffect(() => {
     if (!productId) return;
@@ -118,6 +124,110 @@ export default function ProductDetailPage() {
   const formatPrice = (price: number) =>
     new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(price);
 
+  // Get customer ID from localStorage
+  const getCustomerId = (): number | null => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const authUser = localStorage.getItem('authUser');
+      if (!authUser) return null;
+      const user = JSON.parse(authUser);
+      return user.ma_TaiKhoan || user.maKhachHang || user.ma_KhachHang || null;
+    } catch {
+      return null;
+    }
+  };
+
+  // Get ma_BienThe - if not in variant, use index + 1 as fallback
+  const getMaBienThe = (variant: BienThe | null, index: number): number | null => {
+    if (!variant) return null;
+    if (variant.ma_BienThe !== undefined) return variant.ma_BienThe;
+    // Fallback: use index + 1 if ma_BienThe is not provided
+    // This assumes variants are returned in order with sequential IDs
+    if (product?.bienThes) {
+      const variantIndex = product.bienThes.findIndex(
+        (v) => v.mau_Sac === variant.mau_Sac && v.kich_Thuoc === variant.kich_Thuoc
+      );
+      return variantIndex >= 0 ? variantIndex + 1 : null;
+    }
+    return index + 1;
+  };
+
+  const handleAddToCart = async () => {
+    if (!selectedVariant || !product) {
+      setCartMessage({ type: 'error', text: 'Vui lòng chọn màu sắc và kích thước' });
+      return;
+    }
+
+    const customerId = getCustomerId();
+    if (!customerId) {
+      setCartMessage({ type: 'error', text: 'Vui lòng đăng nhập để thêm vào giỏ hàng' });
+      setTimeout(() => {
+        router.push('/login');
+      }, 1500);
+      return;
+    }
+
+    if (quantity < 1 || quantity > stockQuantity) {
+      setCartMessage({ type: 'error', text: 'Số lượng không hợp lệ' });
+      return;
+    }
+
+    setIsAddingToCart(true);
+    setCartMessage(null);
+
+    try {
+      const variantIndex = product.bienThes.findIndex(
+        (v) => v.mau_Sac === selectedColor && v.kich_Thuoc === selectedSize
+      );
+      const maBienThe = getMaBienThe(selectedVariant, variantIndex);
+
+      if (!maBienThe) {
+        throw new Error('Không tìm thấy mã biến thể');
+      }
+
+      const url = `https://localhost:7064/api/GioHang/${customerId}/add?maSanPham=${product.ma_SanPham}&soLuong=${quantity}&maBienThe=${maBienThe}`;
+      
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      });
+
+      const data = await response.json();
+
+      if (!response.ok || data?.success === false) {
+        throw new Error(data?.message || 'Không thể thêm vào giỏ hàng');
+      }
+
+      setCartMessage({ type: 'success', text: data?.message || 'Thêm vào giỏ hàng thành công!' });
+      setQuantity(1); // Reset quantity after successful add
+      
+      // Refresh cart to update count
+      refreshCart();
+      
+      // Dispatch custom event to notify other components
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('cartUpdated'));
+      }
+      
+      // Clear message after 3 seconds
+      setTimeout(() => {
+        setCartMessage(null);
+      }, 3000);
+    } catch (err) {
+      setCartMessage({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Đã xảy ra lỗi khi thêm vào giỏ hàng',
+      });
+      setTimeout(() => {
+        setCartMessage(null);
+      }, 3000);
+    } finally {
+      setIsAddingToCart(false);
+    }
+  };
+
   if (isLoading) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
@@ -144,6 +254,27 @@ export default function ProductDetailPage() {
 
   return (
     <div className="min-h-screen bg-gray-50">
+      {/* Header */}
+      <header className="bg-white shadow-sm sticky top-0 z-50">
+        <div className="container mx-auto px-4 py-4">
+          <div className="flex items-center justify-between">
+            <Link href="/" className="text-2xl font-bold text-red-600">
+              YODY
+            </Link>
+            <div className="flex items-center space-x-4">
+              <Link href="/cart" className="relative">
+                <span className="text-2xl">🛒</span>
+                {cartItemCount > 0 && (
+                  <span className="absolute -top-2 -right-2 bg-red-600 text-white text-xs rounded-full min-w-[20px] h-5 flex items-center justify-center px-1">
+                    {cartItemCount > 99 ? '99+' : cartItemCount}
+                  </span>
+                )}
+              </Link>
+            </div>
+          </div>
+        </div>
+      </header>
+
       <div className="container mx-auto px-4 py-8">
         <nav className="text-sm text-gray-500 mb-6">
           <Link href="/" className="hover:text-red-600">
@@ -282,14 +413,57 @@ export default function ProductDetailPage() {
                   {stockQuantity > 0 ? `${stockQuantity} sản phẩm` : 'Hết hàng'}
                 </span>
               </div>
+              <div className="flex items-center gap-4">
+                <span className="text-gray-500 w-24">Số lượng:</span>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => setQuantity((prev) => Math.max(1, prev - 1))}
+                    disabled={quantity <= 1}
+                    className="w-8 h-8 rounded-full border border-gray-300 flex items-center justify-center hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    −
+                  </button>
+                  <input
+                    type="number"
+                    min="1"
+                    max={stockQuantity}
+                    value={quantity}
+                    onChange={(e) => {
+                      const val = parseInt(e.target.value) || 1;
+                      setQuantity(Math.max(1, Math.min(stockQuantity, val)));
+                    }}
+                    className="w-16 px-2 py-1 border border-gray-300 rounded text-center"
+                  />
+                  <button
+                    onClick={() => setQuantity((prev) => Math.min(stockQuantity, prev + 1))}
+                    disabled={quantity >= stockQuantity}
+                    className="w-8 h-8 rounded-full border border-gray-300 flex items-center justify-center hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
             </div>
+
+            {cartMessage && (
+              <div
+                className={`px-4 py-3 rounded-lg ${
+                  cartMessage.type === 'success'
+                    ? 'bg-green-50 border border-green-200 text-green-700'
+                    : 'bg-red-50 border border-red-200 text-red-700'
+                }`}
+              >
+                {cartMessage.text}
+              </div>
+            )}
 
             <div className="flex gap-4">
               <button 
-                disabled={!selectedVariant || stockQuantity === 0}
+                onClick={handleAddToCart}
+                disabled={!selectedVariant || stockQuantity === 0 || isAddingToCart}
                 className="flex-1 bg-red-600 text-white py-3 rounded-full font-semibold hover:bg-red-700 transition disabled:bg-gray-300 disabled:cursor-not-allowed"
               >
-                Thêm vào giỏ
+                {isAddingToCart ? 'Đang thêm...' : 'Thêm vào giỏ'}
               </button>
               <button 
                 disabled={!selectedVariant || stockQuantity === 0}
